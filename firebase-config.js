@@ -1,9 +1,7 @@
-// Cole aqui os dados do seu projeto Firebase (Configurações do projeto > Seus apps > Config).
 export const firebaseConfig = {
-  apiKey: "COLE_AQUI",
-  authDomain: "COLE_AQUI",
-  projectId: "COLE_AQUI",
-  appId: "COLE_AQUI"
+  apiKey: "AIzaSyCdVh2B_B1WtxehUKKmxKNZw1YI4wNA5nM",
+  authDomain: "dauanynails-d4e42.firebaseapp.com",
+  projectId: "dauanynails-d4e42",
+  appId: "1:1074652551287:web:483ae621d8fabe00850e72"
 };
-// O e-mail Google que pode entrar na área de administração.
-export const ADMIN_EMAIL = "COLE_SEU_EMAIL_GOOGLE";
+export const ADMIN_EMAIL = "lodbiws@gmail.com";
