@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Troque pelo MESMO e-mail Google usado em firebase-config.js
+    function admin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'COLOQUE_SEU_EMAIL@gmail.com';
+    }
+    match /config/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
+    // Horários ocupados (sem nome de ninguém): qualquer pessoa lê e só pode CRIAR (não editar nem apagar).
+    match /slots/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['date','cell','bid','blocked'])
+        && request.resource.data.blocked == false
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.cell is int
+        && request.resource.data.bid is string;
+      allow write: if admin();
+    }
+    // Pedidos com nome: só a manicure lê; clientes só criam.
+    match /bookings/{id} {
+      allow read: if admin();
+      allow create: if request.resource.data.keys().hasOnly(['date','start','dur','svc','name','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1 && request.resource.data.name.size() <= 60
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.start is int && request.resource.data.dur is int;
+      allow update, delete: if admin();
+    }
+  }
+}

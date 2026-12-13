@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Área da manicure – Dauanynails</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">Carregando…</div>
+<script type="module">
+import {h,db,app,loadConfig,WD,WDL,tm,ft,dk,dur,cellsOf} from './common.js';
+import {ADMIN_EMAIL} from './firebase-config.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {collection,query,where,orderBy,getDocs,writeBatch,doc,setDoc,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+const auth=getAuth(app),$=document.getElementById('app');
+let S,tab='ped',msg='',date=dk(new Date()),peds=[],day={};
+const title=()=>h('h1',{},'Área da manicure');
+const out=()=>h('button',{class:'btn',onclick:()=>signOut(auth)},'Sair');
+onAuthStateChanged(auth,async u=>{
+if(!u){$.replaceChildren(title(),h('div',{class:'mut'},'Entre com a conta Google autorizada.'),h('button',{class:'btn pri',onclick:()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>{})},'Entrar com Google'));return}
+if(u.email!==ADMIN_EMAIL||!u.emailVerified){$.replaceChildren(title(),h('div',{class:'err'},'Esta conta não tem permissão para editar o site.'),out());return}
+S=await loadConfig();await loadPeds();await loadDay();render()});
+async function loadPeds(){try{const r=await getDocs(query(collection(db,'bookings'),where('date','>=',dk(new Date())),orderBy('date')));peds=r.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.date===b.date?a.start-b.start:a.date<b.date?-1:1)}catch(e){msg='Não consegui carregar os pedidos.'}}
+async function loadDay(){day={};try{(await getDocs(query(collection(db,'slots'),where('date','==',date)))).forEach(d=>{const x=d.data();day[x.cell]=x})}catch(e){msg='Não consegui carregar a agenda.'}}
+async function cancel(p){if(!confirm('Cancelar o pedido de '+p.name+'? O horário volta a ficar livre.'))return;const b=writeBatch(db);b.delete(doc(db,'bookings',p.id));cellsOf(p.start,p.dur).forEach(c=>b.delete(doc(db,'slots',p.date+'_'+c)));
+try{await b.commit();msg='Pedido cancelado.'}catch(e){msg='Não consegui cancelar.'}await loadPeds();await loadDay();render()}
+async function save(){try{await setDoc(doc(db,'config','site'),S);msg='Salvo! Já vale para as clientes.'}catch(e){msg='Não consegui salvar. Confira as regras do Firebase.'}render()}
+const mark=()=>{msg=''};
+const pedView=()=>h('div',{class:'col'},h('div',{class:'mut'},'Pedidos a partir de hoje. Cancelar libera o horário de novo.'),peds.length?peds.map(p=>{const d=new Date(p.date+'T12:00');return h('div',{class:'card'},h('div',{class:'row'},h('b',{style:'flex:1'},p.name),h('button',{class:'btn',onclick:()=>cancel(p)},'Cancelar')),h('div',{class:'mut'},p.svc+' · '+WD[d.getDay()]+', '+d.getDate()+'/'+(d.getMonth()+1)+' às '+ft(p.start)))}):h('div',{class:'mut'},'Nenhum pedido por enquanto.'));
+const svcView=()=>h('div',{class:'col'},S.services.map((s,i)=>h('div',{class:'card'},
+h('div',{class:'row'},h('input',{value:s.n,'aria-label':'Nome do serviço',style:'flex:1',oninput:e=>{s.n=e.target.value;mark()}}),h('input',{value:s.p,placeholder:'Preço',inputmode:'decimal','aria-label':'Preço em reais',style:'width:90px',oninput:e=>{s.p=e.target.value;mark()}})),
+h('div',{class:'row'},h('span',{class:'mut'},'Duração'),h('button',{class:'btn','aria-label':'Diminuir 15 minutos',onclick:()=>{s.d=Math.max(15,s.d-15);mark();render()}},'−'),h('b',{style:'min-width:64px;text-align:center'},dur(s.d)),h('button',{class:'btn','aria-label':'Aumentar 15 minutos',onclick:()=>{s.d+=15;mark();render()}},'+'),h('button',{class:'btn',style:'margin-left:auto',onclick:()=>{S.services.splice(i,1);mark();render()}},'Remover')))),
+h('button',{class:'btn',onclick:()=>{S.services.push({n:'Novo serviço',d:60,p:''});mark();render()}},'+ Adicionar serviço'),h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+const hrsView=()=>h('div',{class:'col'},[1,2,3,4,5,6,0].map(w=>{const o=S.hours[w];return h('div',{class:'card'},h('div',{class:'row'},h('b',{style:'flex:1'},WDL[w]),h('button',{class:'btn',onclick:()=>{o.open=!o.open;mark();render()}},o.open?'Aberto':'Fechado')),
+o.open?h('div',{class:'row'},h('span',{class:'mut'},'Das'),h('input',{type:'time',step:900,value:o.from,'aria-label':'Início '+WDL[w],oninput:e=>{o.from=e.target.value;mark()}}),h('span',{class:'mut'},'às'),h('input',{type:'time',step:900,value:o.to,'aria-label':'Fim '+WDL[w],oninput:e=>{o.to=e.target.value;mark()}})):null)}),h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+async function tog(c){const r=doc(db,'slots',date+'_'+c),x=day[c];try{if(x&&x.blocked)await deleteDoc(r);else if(!x)await setDoc(r,{date,cell:c,bid:'',blocked:true})}catch(e){msg='Não consegui alterar.'}await loadDay();render()}
+async function whole(block){const hr=S.hours[new Date(date+'T12:00').getDay()],b=writeBatch(db);for(let c=tm(hr.from);c<tm(hr.to);c+=30){const r=doc(db,'slots',date+'_'+c);if(block&&!day[c])b.set(r,{date,cell:c,bid:'',blocked:true});if(!block&&day[c]&&day[c].blocked)b.delete(r)}
+try{await b.commit()}catch(e){msg='Não consegui alterar.'}await loadDay();render()}
+const agView=()=>{const hr=S.hours[new Date(date+'T12:00').getDay()],cells=[];if(hr.open)for(let c=tm(hr.from);c<tm(hr.to);c+=30)cells.push(c);
+return h('div',{class:'col'},h('div',{class:'mut'},'Toque nos horários que você não vai atender (folga, compromisso). Eles somem para as clientes. Os reservados por clientes aparecem como reservado.'),
+h('input',{type:'date',value:date,min:dk(new Date()),'aria-label':'Data',onchange:async e=>{date=e.target.value||date;await loadDay();render()}}),
+cells.length?h('div',{class:'g4'},cells.map(c=>{const x=day[c],bl=x&&x.blocked,rs=x&&!x.blocked;return h('button',{class:'opt c'+(bl?' on':''),disabled:rs,onclick:()=>tog(c)},h('div',{},ft(c)),h('div',{class:'mut'},bl?'bloqueado':rs?'reservado':'livre'))})):h('div',{class:'mut'},'Esse dia da semana está fechado.'),
+cells.length?h('div',{class:'row'},h('button',{class:'btn',onclick:()=>whole(true)},'Bloquear dia inteiro'),h('button',{class:'btn',onclick:()=>whole(false)},'Liberar bloqueios')):null)};
+function render(){const T=[['ped','Pedidos'],['svc','Serviços'],['hrs','Horários'],['ag','Agenda']];
+$.replaceChildren(h('div',{class:'row'},h('div',{style:'flex:1'},title()),out()),
+h('div',{class:'row'},T.map(([k,n])=>h('button',{class:'btn'+(tab===k?' pri':''),style:'flex:1 1 40%',onclick:async()=>{tab=k;msg='';if(k==='ped')await loadPeds();render()}},n))),
+msg?h('div',{class:'mut',role:'status'},msg):null,tab==='ped'?pedView():tab==='svc'?svcView():tab==='hrs'?hrsView():agView())}
+</script>
+</body>
+</html>

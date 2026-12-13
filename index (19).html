@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dauanynails – Agende seu horário</title>
+<meta name="description" content="Agende manicure, pedicure e unha em gel online. Escolha o serviço, o dia e o horário.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">Carregando…</div>
+<script type="module">
+import {h,db,loadConfig,WD,WDL,tm,ft,dk,dur,cellsOf} from './common.js';
+import {collection,query,where,getDocs,writeBatch,doc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+const $=document.getElementById('app');
+let S,occ={},sel={svc:null,date:null,time:null,name:'',done:false,busy:false},err='',loadErr=false;
+async function loadSlots(){try{const a=new Date(),b=new Date();b.setDate(b.getDate()+14);occ={};
+(await getDocs(query(collection(db,'slots'),where('date','>=',dk(a)),where('date','<=',dk(b))))).forEach(d=>{const x=d.data();(occ[x.date]??=new Set()).add(x.cell)});loadErr=false}catch(e){loadErr=true}}
+function slots(s,key){const d=new Date(key+'T12:00'),hr=S.hours[d.getDay()];if(!hr||!hr.open)return[];const o=occ[key]||new Set(),now=new Date(),td=key===dk(now),nm=now.getHours()*60+now.getMinutes(),out=[];
+for(let t=tm(hr.from);t+s.d<=tm(hr.to);t+=s.d)out.push({t:ft(t),ok:!cellsOf(t,s.d).some(c=>o.has(c))&&!(td&&t<=nm)});return out}
+async function book(){if(sel.busy)return;sel.busy=true;err='';render();const s=S.services[sel.svc],t=tm(sel.time),bref=doc(collection(db,'bookings')),b=writeBatch(db);
+b.set(bref,{date:sel.date,start:t,dur:s.d,svc:s.n,name:sel.name.trim(),createdAt:serverTimestamp()});
+cellsOf(t,s.d).forEach(c=>b.set(doc(db,'slots',sel.date+'_'+c),{date:sel.date,cell:c,bid:bref.id,blocked:false}));
+try{await b.commit();sel.done=true}catch(e){err='Esse horário acabou de ser reservado por outra pessoa. Escolha outro.';sel.time=null}
+sel.busy=false;await loadSlots();render()}
+function view(){const v=h('div',{class:'col'});
+if(loadErr)v.append(h('div',{class:'err'},'Não foi possível carregar os horários agora. Tente de novo em instantes.'));
+if(sel.done){const s=S.services[sel.svc],dd=new Date(sel.date+'T12:00'),m='Olá! Meu nome é '+sel.name.trim()+'. Acabei de reservar '+s.n+' na '+WDL[dd.getDay()].toLowerCase()+', '+String(dd.getDate()).padStart(2,'0')+'/'+String(dd.getMonth()+1).padStart(2,'0')+' às '+sel.time+'.';
+return h('div',{class:'col'},h('div',{class:'card'},h('div',{style:"font:400 28px 'DM Serif Display',serif;color:var(--acc)"},'Horário reservado!'),h('b',{},s.n),h('div',{},WDL[dd.getDay()]+', '+dd.getDate()+'/'+(dd.getMonth()+1)+' às '+sel.time),h('div',{class:'mut'},'Envie a mensagem abaixo para a manicure confirmar com você.')),
+h('a',{class:'wa',target:'_blank',rel:'noopener',href:'https://wa.me/'+S.wa+'?text='+encodeURIComponent(m)},'Enviar pelo WhatsApp'),
+h('button',{class:'btn',onclick:()=>{sel={svc:null,date:null,time:null,name:'',done:false,busy:false};render()}},'Fazer outro agendamento'))}
+v.append(h('div',{},h('h2',{},'Qual serviço você quer?'),S.services.length?S.services.map((s,i)=>h('button',{class:'opt'+(sel.svc===i?' on':''),style:'display:flex;justify-content:space-between;gap:8px;width:100%;margin-bottom:10px',onclick:()=>{sel={...sel,svc:i,date:null,time:null};err='';render()}},h('b',{},s.n),h('span',{class:'mut'},dur(s.d)+(s.p?' · R$ '+s.p:''))))
+:h('div',{class:'mut'},'Nenhum serviço disponível no momento.')));
+if(sel.svc==null)return v;const s=S.services[sel.svc],days=[];
+for(let i=0;i<14;i++){const d=new Date();d.setDate(d.getDate()+i);const k=dk(d),ok=slots(s,k).some(x=>x.ok);
+days.push(h('button',{class:'opt c'+(sel.date===k?' on':''),disabled:!ok,onclick:()=>{sel.date=k;sel.time=null;err='';render()}},h('div',{class:'mut'},WD[d.getDay()]),h('b',{},d.getDate()+'/'+(d.getMonth()+1))))}
+v.append(h('div',{},h('h2',{},'Escolha o dia'),h('div',{class:'g4'},days),h('div',{class:'mut',style:'margin-top:8px'},'Dias em cinza estão sem horário.')));
+if(err)v.append(h('div',{class:'err'},err));
+if(!sel.date)return v;
+v.append(h('div',{},h('h2',{},'Horários livres'),h('div',{class:'g3'},slots(s,sel.date).map(x=>h('button',{class:'opt c'+(sel.time===x.t?' on':''),disabled:!x.ok,onclick:()=>{sel.time=x.t;err='';render()}},x.t)))));
+if(!sel.time)return v;
+const dd=new Date(sel.date+'T12:00'),bt=h('button',{class:'btn pri',onclick:book},sel.busy?'Reservando…':'Reservar horário');bt.disabled=sel.busy||sel.name.trim().length<2;
+const inp=h('input',{placeholder:'Seu nome','aria-label':'Seu nome',value:sel.name,maxlength:60,style:'width:100%',oninput:e=>{sel.name=e.target.value;bt.disabled=sel.busy||sel.name.trim().length<2}});
+v.append(h('div',{},h('h2',{},'Quase lá!'),h('div',{class:'mut',style:'margin-bottom:10px'},s.n+' · '+WDL[dd.getDay()]+', '+dd.getDate()+'/'+(dd.getMonth()+1)+' às '+sel.time),inp,h('div',{style:'height:12px'}),bt));return v}
+function render(){$.replaceChildren(h('div',{},h('h1',{},S.name),h('div',{class:'mut'},'Manicure · Pedicure · Unha em gel')),view(),h('div',{class:'mut'},'Atendimento com hora marcada. ',h('a',{href:'https://instagram.com/dauanynails',target:'_blank',rel:'noopener'},'@dauanynails')))}
+S=await loadConfig();await loadSlots();render();
+</script>
+</body>
+</html>
