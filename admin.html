@@ -6,6 +6,10 @@
 <meta name="robots" content="noindex">
 <title>Área da manicure – Dauanynails</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;600&display=swap">
+<meta name="theme-color" content="#B0436A">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest-admin.json">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,8 +20,8 @@ import {ADMIN_EMAIL} from './firebase-config.js';
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {collection,query,where,orderBy,getDocs,writeBatch,doc,setDoc,deleteDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 const auth=getAuth(app),$=document.getElementById('app');
-let S,tab='ped',msg='',date=dk(new Date()),peds=[],day={};
-const title=()=>h('h1',{},'Área da manicure');
+let S,tab='hoje',sub='svc',msg='',date=dk(new Date()),peds=[],day={};
+const title=()=>h('div',{},h('img',{src:'logo.png',alt:'Dauanynails',class:'logo-wide',width:200,height:84,style:'width:200px'}),h('h1',{style:'font-size:22px;margin-top:4px'},'Área da manicure'));
 const out=()=>h('button',{class:'btn',onclick:()=>signOut(auth)},'Sair');
 const toEmail=u=>u.trim().toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'')+'@dauanynails.com';
 function loginView(err=''){const us=h('input',{placeholder:'Usuário','aria-label':'Usuário',autocomplete:'username',style:'width:100%'}),pw=h('input',{type:'password',placeholder:'Senha','aria-label':'Senha',autocomplete:'current-password',style:'width:100%'}),bt=h('button',{class:'btn pri'},'Entrar');
@@ -42,7 +46,21 @@ peds.filter(x=>x.pkg===p.pkg).forEach(x=>{b.delete(doc(db,'bookings',x.id));cell
 try{await b.commit();msg='Pacote cancelado.'}catch(e){msg='Não consegui cancelar.'}await loadPeds();await loadDay();render()}
 async function save(){try{await setDoc(doc(db,'config','site'),S);msg='Salvo! Já vale para as clientes.'}catch(e){msg='Não consegui salvar. Confira as regras do Firebase.'}render()}
 const mark=()=>{msg=''};
-const pedView=()=>h('div',{class:'col'},h('div',{class:'mut'},'Pedidos a partir de hoje. Cancelar libera o horário de novo.'),peds.length?peds.map(p=>{const d=new Date(p.date+'T12:00');return h('div',{class:'card'},h('div',{class:'row'},h('b',{style:'flex:1'},p.name),h('button',{class:'btn',onclick:()=>cancel(p)},'Cancelar'),p.pkg?h('button',{class:'btn',onclick:()=>cancelPkg(p)},'Cancelar pacote'):null),h('div',{class:'mut'},p.svc+' · '+WD[d.getDay()]+', '+d.getDate()+'/'+(d.getMonth()+1)+' às '+ft(p.start)))}):h('div',{class:'mut'},'Nenhum pedido por enquanto.'));
+const fdd=k=>{const d=new Date(k+'T12:00');return WD[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)};
+const hrsAgo=p=>{const t=p.createdAt&&p.createdAt.toMillis?p.createdAt.toMillis():0;return t?Math.max(0,Math.floor((Date.now()-t)/3600000)):null};
+function waLink(p){const list=p.pkg?peds.filter(x=>x.pkg===p.pkg):[p],conf=p.status==='confirmado',
+lines=list.map(x=>fdd(x.date)+' às '+ft(x.start)+' ('+String(x.svc).replace(/^Pacote \d\/4: /,'')+')'),first=String(p.name).split(' ')[0],
+m=conf?'Olá, '+first+'! Lembrete do seu horário na Dauanynails: '+lines.join('; ')+'. Até lá!':'Olá, '+first+'! Seu horário na Dauanynails está confirmado: '+lines.join('; ')+'. Até lá!';
+return 'https://wa.me/55'+(p.phone||'')+'?text='+encodeURIComponent(m)}
+async function okPed(p){if(p.status==='confirmado')return;const list=p.pkg?peds.filter(x=>x.pkg===p.pkg):[p],b=writeBatch(db);list.forEach(x=>b.update(doc(db,'bookings',x.id),{status:'confirmado'}));
+try{await b.commit();list.forEach(x=>{x.status='confirmado'});msg='Marcado como confirmado.'}catch(e){msg='Não consegui marcar como confirmado.'}render()}
+function card(p){const conf=p.status==='confirmado',hr=hrsAgo(p),old=!conf&&hr!=null&&hr>=12,chip=conf?['Confirmado','#DDF1E4','#14532D']:['Pendente'+(hr!=null?' há '+hr+' h':''),'#F9E7C8','#7A4B00'];
+return h('div',{class:'card'},h('div',{class:'row'},h('b',{style:'flex:1'},p.name),h('span',{style:'font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;background:'+chip[1]+';color:'+chip[2]},chip[0])),
+h('div',{class:'mut'},p.svc+' · '+fdd(p.date)+' às '+ft(p.start)),
+h('div',{class:'mut'},p.phone?'WhatsApp ('+p.phone.slice(0,2)+') '+p.phone.slice(2):'Sem WhatsApp informado'),
+h('div',{class:'row'},p.phone?h('a',{class:'wa',style:'flex:1;padding:12px 8px;font-size:14px',target:'_blank',rel:'noopener',href:waLink(p),onclick:()=>okPed(p)},conf?'Lembrar no WhatsApp':'Confirmar no WhatsApp'):null,
+h('button',{class:'btn',onclick:()=>cancel(p)},old?'Liberar horário':'Cancelar'),p.pkg?h('button',{class:'btn',onclick:()=>cancelPkg(p)},'Cancelar pacote'):null))}
+const listView=(l,vazio,topo)=>h('div',{class:'col'},topo?h('div',{class:'mut'},topo):null,l.length?l.map(card):h('div',{class:'mut'},vazio));
 const svcView=()=>h('div',{class:'col'},pkgCard(),S.services.map((s,i)=>h('div',{class:'card'},
 h('div',{class:'row'},h('input',{value:s.n,'aria-label':'Nome do serviço',style:'flex:1',oninput:e=>{s.n=e.target.value;mark()}}),h('input',{value:s.p,placeholder:'Preço',inputmode:'decimal','aria-label':'Preço em reais',style:'width:90px',oninput:e=>{s.p=e.target.value;mark()}})),
 h('div',{class:'row'},h('span',{class:'mut'},'Duração'),h('button',{class:'btn','aria-label':'Diminuir 15 minutos',onclick:()=>{s.d=Math.max(15,s.d-15);mark();render()}},'−'),h('b',{style:'min-width:64px;text-align:center'},dur(s.d)),h('button',{class:'btn','aria-label':'Aumentar 15 minutos',onclick:()=>{s.d+=15;mark();render()}},'+'),h('button',{class:'btn',style:'margin-left:auto',onclick:()=>{S.services.splice(i,1);mark();render()}},'Remover')))),
@@ -57,10 +75,15 @@ return h('div',{class:'col'},h('div',{class:'mut'},'Toque nos horários que voc�
 h('input',{type:'date',value:date,min:dk(new Date()),'aria-label':'Data',onchange:async e=>{date=e.target.value||date;await loadDay();render()}}),
 cells.length?h('div',{class:'g4'},cells.map(c=>{const x=day[c],bl=x&&x.blocked,rs=x&&!x.blocked;return h('button',{class:'opt c'+(bl?' on':''),disabled:rs,onclick:()=>tog(c)},h('div',{},ft(c)),h('div',{class:'mut'},bl?'bloqueado':rs?'reservado':'livre'))})):h('div',{class:'mut'},'Esse dia da semana está fechado.'),
 cells.length?h('div',{class:'row'},h('button',{class:'btn',onclick:()=>whole(true)},'Bloquear dia inteiro'),h('button',{class:'btn',onclick:()=>whole(false)},'Liberar bloqueios')):null)};
-function render(){const T=[['ped','Pedidos'],['svc','Serviços'],['hrs','Horários'],['ag','Agenda']];
+function render(){const T=[['hoje','Hoje'],['prox','Próximos'],['mais','Mais']],t=dk(new Date());
+let body;
+if(tab==='hoje'){const l=peds.filter(p=>p.date===t);body=listView(l,'Nenhum atendimento hoje.',fdd(t)+' · '+l.length+(l.length===1?' atendimento':' atendimentos'))}
+else if(tab==='prox')body=listView(peds.filter(p=>p.date>t),'Nenhum pedido para os próximos dias.','Pedidos pendentes têm o botão Liberar horário depois de 12 horas.');
+else{const U=[['svc','Serviços'],['hrs','Horários'],['ag','Agenda']];body=h('div',{class:'col'},h('div',{class:'row'},U.map(([k,n])=>h('button',{class:'btn'+(sub===k?' pri':''),style:'flex:1',onclick:()=>{sub=k;msg='';render()}},n))),sub==='svc'?svcView():sub==='hrs'?hrsView():agView())}
 $.replaceChildren(h('div',{class:'row'},h('div',{style:'flex:1'},title()),out()),
-h('div',{class:'row'},T.map(([k,n])=>h('button',{class:'btn'+(tab===k?' pri':''),style:'flex:1 1 40%',onclick:async()=>{tab=k;msg='';if(k==='ped')await loadPeds();render()}},n))),
-msg?h('div',{class:'mut',role:'status'},msg):null,tab==='ped'?pedView():tab==='svc'?svcView():tab==='hrs'?hrsView():agView())}
+h('div',{class:'row'},T.map(([k,n])=>h('button',{class:'btn'+(tab===k?' pri':''),style:'flex:1',onclick:async()=>{tab=k;msg='';if(k!=='mais')await loadPeds();render()}},n))),
+msg?h('div',{class:'mut',role:'status'},msg):null,body)}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
