@@ -25,7 +25,8 @@
 import {h,db,loadConfig,WD,WDL,tm,ft,dk,dur,cellsOf} from './common.js';
 import {collection,query,where,getDocs,writeBatch,doc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 const $=document.getElementById('app');
-const blank=()=>({mode:null,svc:null,date:null,time:null,name:'',phone:'',done:null,busy:false});
+const mem=()=>{try{return{name:localStorage.getItem('dn_name')||'',phone:localStorage.getItem('dn_phone')||''}}catch(e){return{name:'',phone:''}}};
+const blank=()=>({mode:null,svc:null,date:null,time:null,...mem(),done:null,busy:false});
 const normPhone=s=>{let d=(s||'').replace(/\D/g,'');if(d.length>=12&&d.startsWith('55'))d=d.slice(2);return d};
 let S,occ={},sel=blank(),err='',loadErr=false;
 const addDays=(k,n)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+n);return dk(d)};
@@ -42,13 +43,13 @@ const items=()=>{const t=tm(sel.time);if(sel.mode==='pkg')return visits().map(([
 async function book(){if(sel.busy)return;sel.busy=true;err='';render();const its=items(),pid=sel.mode==='pkg'?doc(collection(db,'bookings')).id:null,b=writeBatch(db),name=sel.name.trim();
 its.forEach(x=>{const r=doc(collection(db,'bookings')),data={date:x.key,start:x.t,dur:x.d,svc:x.svc,name,phone:normPhone(sel.phone),status:'pendente',createdAt:serverTimestamp()};if(pid)data.pkg=pid;b.set(r,data);
 cellsOf(x.t,x.d).forEach(c=>b.set(doc(db,'slots',x.key+'_'+c),{date:x.key,cell:c,bid:r.id,blocked:false}))});
-try{await b.commit();sel.done=its}catch(e){err='Esse horário acabou de ser reservado por outra pessoa. Escolha outro.';sel.time=null}
+try{await b.commit();sel.done=its;try{localStorage.setItem('dn_name',name);localStorage.setItem('dn_phone',normPhone(sel.phone))}catch(e){}}catch(e){err='Esse horário acabou de ser reservado por outra pessoa. Escolha outro.';sel.time=null}
 sel.busy=false;await loadSlots();render()}
 function view(){const v=h('div',{class:'col'});
 if(loadErr)v.append(h('div',{class:'err'},'Não foi possível carregar os horários agora. Tente de novo em instantes.'));
 if(sel.done){const pk=sel.mode==='pkg',n=sel.name.trim(),D=sel.done,
 m=pk?'Olá! Meu nome é '+n+'. Reservei o pacote mensal: '+D.map(x=>fd(x.key)+' às '+ft(x.t)+' ('+x.label+')').join('; ')+'. '+(S.pkg.price?'Valor: R$ '+S.pkg.price+'. ':'')+'Podemos combinar o Pix?':'Olá! Meu nome é '+n+'. Acabei de reservar '+D[0].label+' em '+fd(D[0].key)+' às '+ft(D[0].t)+'.';
-return h('div',{class:'col'},h('div',{class:'card'},h('div',{style:"font:400 28px 'DM Serif Display',serif;color:var(--acc)"},pk?'Pacote reservado!':'Horário reservado!'),D.map(x=>h('div',{},h('b',{},fd(x.key)+' às '+ft(x.t)),' · '+x.label)),h('div',{class:'mut'},'Seu horário fica reservado e pendente até a manicure confirmar. Envie a mensagem abaixo para ela.')),
+return h('div',{class:'col'},h('div',{class:'card'},h('div',{style:"font:400 28px 'DM Serif Display',serif;color:var(--acc)"},pk?'Pacote reservado!':'Horário reservado!'),D.map(x=>h('div',{},h('b',{},fd(x.key)+' às '+ft(x.t)),' · '+x.label)),h('div',{class:'mut'},'Seu horário fica reservado e pendente até a manicure confirmar. Envie a mensagem abaixo para ela. Para remarcar ou cancelar, fale com ela pelo WhatsApp.')),
 h('a',{class:'wa',target:'_blank',rel:'noopener',href:'https://wa.me/'+S.wa+'?text='+encodeURIComponent(m)},'Enviar pelo WhatsApp'),
 h('button',{class:'btn',onclick:()=>{sel=blank();render()}},'Fazer outro agendamento'))}
 const opts=[];
@@ -68,7 +69,15 @@ okForm=()=>{const p=normPhone(sel.phone).length;return !sel.busy&&sel.name.trim(
 const inp=h('input',{placeholder:'Seu nome','aria-label':'Seu nome',autocomplete:'name',value:sel.name,maxlength:60,style:'width:100%',oninput:e=>{sel.name=e.target.value;bt.disabled=!okForm()}}),
 ph=h('input',{type:'tel',inputmode:'numeric',placeholder:'Seu WhatsApp com DDD','aria-label':'Seu WhatsApp com DDD',autocomplete:'tel',value:sel.phone,maxlength:18,style:'width:100%',oninput:e=>{sel.phone=e.target.value;bt.disabled=!okForm()}});
 v.append(h('div',{},h('h2',{},'Quase lá!'),h('div',{class:'mut',style:'margin-bottom:10px'},its.map(x=>h('div',{},fd(x.key)+' às '+ft(x.t)+' · '+x.label))),inp,h('div',{style:'height:10px'}),ph,h('div',{class:'mut',style:'margin:6px 0 12px'},'Usamos seu WhatsApp só para confirmar o horário.'),bt));return v}
-function render(){$.replaceChildren(h('div',{},h('img',{src:'logo.png',alt:S.name,class:'logo-wide',width:300,height:126,style:'width:min(300px,80%)'}),h('h1',{class:'sr'},S.name),h('div',{class:'mut',style:'margin-top:4px'},'Manicure · Pedicure · Unha em gel')),view(),h('div',{class:'mut'},'Atendimento com hora marcada. ',h('a',{href:'https://instagram.com/dauanynails',target:'_blank',rel:'noopener'},'@dauanynails')))}
+const FOTOS=[['foto-1.jpg','Banho de gel em tom natural'],['foto-2.jpg','Esmalte azul acinzentado'],['foto-3.jpg','Blindagem natural'],['foto-4.jpg','Pedicure em tom natural'],['foto-5.jpg','Esmalte vinho escuro'],['foto-6.jpg','Esmalte vermelho'],['foto-7.jpg','Esmalte grafite'],['foto-8.jpg','Nude com glitter e pedraria']];
+let lb=null;
+function gallery(){return h('div',{},h('h2',{},'Alguns trabalhos'),h('div',{class:'g3',style:'gap:8px'},FOTOS.map(([f,a],i)=>h('button',{class:'ph','aria-label':'Ampliar foto: '+a,onclick:()=>{lb=i;render()}},h('img',{src:f,alt:a,loading:'lazy'}))),h('a',{class:'ph more',href:'https://instagram.com/dauanynails',target:'_blank',rel:'noopener'},'Ver mais no Instagram')))}
+function lightbox(){if(lb==null)return null;const[f,a]=FOTOS[lb],close=()=>{lb=null;render()};return h('div',{class:'lb',role:'dialog','aria-label':a,onclick:close},h('img',{src:f,alt:a}),h('button',{class:'btn',onclick:close,style:'margin-top:12px'},'Fechar'))}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&lb!=null){lb=null;render()}});
+function about(){const sh=S.showAddress!==false&&S.address;if(!S.about&&!sh)return null;
+return h('div',{class:'card'},h('h2',{style:'margin:0'},'Sobre'),S.about?h('div',{style:'white-space:pre-line;font-size:15px'},S.about):null,sh?h('div',{style:'font-size:15px'},h('b',{},'Onde fica: '),S.address):null,
+sh?h('a',{class:'btn',style:'display:block;text-decoration:none',target:'_blank',rel:'noopener',href:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(S.address)},'Como chegar'):null)}
+function render(){$.replaceChildren(h('div',{},h('img',{src:'logo.png',alt:S.name,class:'logo-wide',width:300,height:126,style:'width:min(300px,80%)'}),h('h1',{class:'sr'},S.name),h('div',{class:'mut',style:'margin-top:4px'},'Manicure · Pedicure · Unha em gel')),view(),gallery(),about(),h('div',{class:'mut'},'Atendimento com hora marcada. ',h('a',{href:'https://instagram.com/dauanynails',target:'_blank',rel:'noopener'},'@dauanynails')),lightbox())}
 S=await loadConfig();await loadSlots();render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

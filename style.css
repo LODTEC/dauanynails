@@ -27,3 +27,10 @@ a{color:var(--acc)}
 
 .logo-wide{display:block;height:auto;max-width:100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.ph{display:block;padding:0;border:0;background:#fff;border-radius:12px;overflow:hidden;aspect-ratio:1/1;cursor:pointer}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph.more{display:flex;align-items:center;justify-content:center;text-align:center;border:2px solid var(--acc);color:var(--acc);font-weight:600;font-size:13px;text-decoration:none;padding:6px;box-sizing:border-box}
+.lb{position:fixed;inset:0;background:rgba(59,34,48,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));z-index:50}
+.lb img{max-width:100%;max-height:78vh;border-radius:12px;object-fit:contain}
+textarea{font:inherit;padding:10px 12px;border-radius:12px;border:2px solid var(--line);color:var(--ink);background:#fff;box-sizing:border-box;min-width:0}
