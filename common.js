@@ -6,7 +6,7 @@ export const WD=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],WDL=['Domingo','Seg
 const H=(o,f,t)=>({open:o,from:f,to:t});
 export const DEFAULTS={name:'Dauanynails',wa:'5562992207270',pkg:{on:true,price:'',hand:45,foot:60},
  about:'Aqui é a Dauany, manicure e pedicure em Jaraguá, Goiás. Atendo com hora marcada e muito cuidado, para deixar suas unhas bonitas e saudáveis. Será um prazer te receber!',
- address:'Rua R02, Quadra 9, Lote 12, Regina Park, Jaraguá, Goiás',showAddress:true,
+ address:'',showAddress:false,
  services:[{n:'Manicure',d:45,p:''},{n:'Pedicure',d:60,p:''},{n:'Unha em gel',d:90,p:''}],
  hours:{0:H(false,'09:00','18:00'),1:H(true,'09:00','18:00'),2:H(true,'09:00','18:00'),3:H(true,'09:00','18:00'),4:H(true,'09:00','18:00'),5:H(true,'09:00','18:00'),6:H(true,'09:00','14:00')}};
 export const tm=s=>{const[a,b]=s.split(':');return +a*60+ +b};
