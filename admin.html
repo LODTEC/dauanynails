@@ -66,9 +66,18 @@ const listView=(l,vazio,topo)=>h('div',{class:'col'},topo?h('div',{class:'mut'},
 const svcView=()=>h('div',{class:'col'},pkgCard(),S.services.map((s,i)=>h('div',{class:'card'},
 h('div',{class:'row'},h('input',{value:s.n,'aria-label':'Nome do serviço',style:'flex:1',oninput:e=>{s.n=e.target.value;mark()}}),h('input',{value:s.p,placeholder:'Preço',inputmode:'decimal','aria-label':'Preço em reais',style:'width:90px',oninput:e=>{s.p=e.target.value;mark()}})),
 h('div',{class:'row'},h('span',{class:'mut'},'Duração'),h('button',{class:'btn','aria-label':'Diminuir 15 minutos',onclick:()=>{s.d=Math.max(15,s.d-15);mark();render()}},'−'),h('b',{style:'min-width:64px;text-align:center'},dur(s.d)),h('button',{class:'btn','aria-label':'Aumentar 15 minutos',onclick:()=>{s.d+=15;mark();render()}},'+'),h('button',{class:'btn',style:'margin-left:auto',onclick:()=>{S.services.splice(i,1);mark();render()}},'Remover')))),
-h('button',{class:'btn',onclick:()=>{S.services.push({n:'Novo serviço',d:60,p:''});mark();render()}},'+ Adicionar serviço'),h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+h('button',{class:'btn',onclick:()=>{S.services.push({n:'Novo serviço',d:60,p:''});mark();render()}},'+ Adicionar serviço'),extrasCard(),h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+const timeIn=(o,k,l)=>h('input',{type:'time',step:900,value:o[k],'aria-label':l,oninput:e=>{o[k]=e.target.value;mark()}});
 const hrsView=()=>h('div',{class:'col'},[1,2,3,4,5,6,0].map(w=>{const o=S.hours[w];return h('div',{class:'card'},h('div',{class:'row'},h('b',{style:'flex:1'},WDL[w]),h('button',{class:'btn',onclick:()=>{o.open=!o.open;mark();render()}},o.open?'Aberto':'Fechado')),
-o.open?h('div',{class:'row'},h('span',{class:'mut'},'Das'),h('input',{type:'time',step:900,value:o.from,'aria-label':'Início '+WDL[w],oninput:e=>{o.from=e.target.value;mark()}}),h('span',{class:'mut'},'às'),h('input',{type:'time',step:900,value:o.to,'aria-label':'Fim '+WDL[w],oninput:e=>{o.to=e.target.value;mark()}})):null)}),h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+o.open?h('div',{class:'row'},h('span',{class:'mut'},'Das'),timeIn(o,'from','Início '+WDL[w]),h('span',{class:'mut'},'às'),timeIn(o,'to','Fim '+WDL[w])):null,
+o.open?h('div',{class:'row'},h('button',{class:'btn',onclick:()=>{o.bOn=!o.bOn;mark();render()}},o.bOn?'Pausa: ligada':'Pausa: desligada'),o.bOn?[timeIn(o,'bf','Início da pausa '+WDL[w]),h('span',{class:'mut'},'às'),timeIn(o,'bt','Fim da pausa '+WDL[w])]:null):null)}),
+minCard(),closedCard(),h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+const minCard=()=>h('div',{class:'card'},h('b',{},'Aviso mínimo para reservar'),h('div',{class:'row'},h('button',{class:'btn','aria-label':'Diminuir 1 hora',onclick:()=>{S.minHours=Math.max(0,(S.minHours||0)-1);mark();render()}},'−'),h('b',{style:'min-width:56px;text-align:center'},(S.minHours||0)+' h'),h('button',{class:'btn','aria-label':'Aumentar 1 hora',onclick:()=>{S.minHours=Math.min(72,(S.minHours||0)+1);mark();render()}},'+')),h('div',{class:'mut'},'A cliente só vê horários com pelo menos esse tempo de antecedência.'));
+let cf='',ct='';
+const closedCard=()=>h('div',{class:'card'},h('b',{},'Bloquear período (folga ou férias)'),
+h('div',{class:'row'},h('span',{class:'mut'},'De'),h('input',{type:'date',value:cf,min:dk(new Date()),'aria-label':'Primeiro dia',onchange:e=>{cf=e.target.value}}),h('span',{class:'mut'},'até'),h('input',{type:'date',value:ct,min:dk(new Date()),'aria-label':'Último dia',onchange:e=>{ct=e.target.value}})),
+h('button',{class:'btn pri',onclick:()=>{if(!cf||!ct||ct<cf){msg='Escolha as duas datas (a final não pode ser antes da inicial).';render();return}S.closed=(S.closed||[]).concat([{from:cf,to:ct}]);cf='';ct='';mark();msg='Período adicionado. Toque em Salvar alterações.';render()}},'Bloquear período'),
+(S.closed||[]).map((r,i)=>h('div',{class:'row mut'},h('span',{style:'flex:1'},fdd(r.from)+' a '+fdd(r.to)+' · bloqueado'),h('button',{class:'btn',onclick:()=>{S.closed.splice(i,1);mark();render()}},'Remover'))));
 async function tog(c){const r=doc(db,'slots',date+'_'+c),x=day[c];try{if(x&&x.blocked)await deleteDoc(r);else if(!x)await setDoc(r,{date,cell:c,bid:'',blocked:true})}catch(e){msg='Não consegui alterar.'}await loadDay();render()}
 async function whole(block){const hr=S.hours[new Date(date+'T12:00').getDay()],b=writeBatch(db);for(let c=tm(hr.from);c<tm(hr.to);c+=30){const r=doc(db,'slots',date+'_'+c);if(block&&!day[c])b.set(r,{date,cell:c,bid:'',blocked:true});if(!block&&day[c]&&day[c].blocked)b.delete(r)}
 try{await b.commit()}catch(e){msg='Não consegui alterar.'}await loadDay();render()}
@@ -82,12 +91,30 @@ h('label',{class:'mut'},'Texto sobre você',h('textarea',{rows:6,'aria-label':'T
 h('label',{class:'mut'},'Endereço ou bairro',h('input',{value:S.address||'',style:'width:100%;margin-top:6px','aria-label':'Endereço',oninput:e=>{S.address=e.target.value;mark()}})),
 h('div',{class:'row'},h('span',{class:'mut',style:'flex:1'},'Mostrar endereço e botão Como chegar no site'),h('button',{class:'btn',onclick:()=>{S.showAddress=S.showAddress===false;mark();render()}},S.showAddress===false?'Escondido':'Visível')),
 h('button',{class:'btn pri',onclick:save},'Salvar alterações'));
+function extrasCard(){if(!S.extras)S.extras=[];return h('div',{class:'col'},h('h2',{style:'margin:0'},'Adicionais'),h('div',{class:'mut'},'Itens extras que a cliente pode marcar junto com um serviço.'),
+S.extras.map((e,i)=>h('div',{class:'card'},h('div',{class:'row'},h('input',{value:e.n,'aria-label':'Nome do adicional',style:'flex:1',oninput:ev=>{e.n=ev.target.value;mark()}}),h('input',{value:e.p,placeholder:'Preço',inputmode:'decimal','aria-label':'Preço do adicional em reais',style:'width:90px',oninput:ev=>{e.p=ev.target.value;mark()}})),
+h('div',{class:'row'},h('span',{class:'mut'},'Tempo extra'),h('button',{class:'btn','aria-label':'Diminuir 15 minutos',onclick:()=>{e.d=Math.max(0,e.d-15);mark();render()}},'−'),h('b',{style:'min-width:64px;text-align:center'},dur(e.d)),h('button',{class:'btn','aria-label':'Aumentar 15 minutos',onclick:()=>{e.d+=15;mark();render()}},'+'),h('button',{class:'btn',style:'margin-left:auto',onclick:()=>{S.extras.splice(i,1);mark();render()}},'Remover')))),
+h('button',{class:'btn',onclick:()=>{S.extras.push({n:'Novo adicional',d:15,p:''});mark();render()}},'+ Adicionar adicional'))}
+let mes=new Date(new Date().getFullYear(),new Date().getMonth(),1),resumo=[];
+async function loadMes(){const x=dk(mes),y=dk(new Date(mes.getFullYear(),mes.getMonth()+1,0));try{resumo=(await getDocs(query(collection(db,'bookings'),where('date','>=',x),where('date','<=',y)))).docs.map(d=>d.data())}catch(e){resumo=[];msg='Não consegui carregar o resumo.'}}
+const numP=v=>{const n=parseFloat(String(v||'').replace(',','.'));return isNaN(n)?0:n};
+const priceOf=name=>{let t=0;String(name).split(' + ').forEach(n=>{const s=S.services.find(z=>z.n===n)||(S.extras||[]).find(z=>z.n===n);if(s)t+=numP(s.p)});return t};
+const stat=(n,l)=>h('div',{class:'card',style:'flex:1;align-items:center;padding:12px 6px'},h('b',{style:'font-size:24px'},String(n)),h('span',{class:'mut'},l));
+const moveMes=d=>async()=>{mes=new Date(mes.getFullYear(),mes.getMonth()+d,1);await loadMes();render()};
+function resumoView(){const conf=resumo.filter(x=>x.status==='confirmado'),pend=resumo.length-conf.length;let rev=0;
+conf.forEach(x=>{if(/^Pacote /.test(x.svc)){if(/^Pacote 1\//.test(x.svc))rev+=numP(S.pkg&&S.pkg.price)}else rev+=priceOf(x.svc)});
+const by={};resumo.forEach(x=>{const k=/^Pacote /.test(x.svc)?'Pacote mensal (visitas)':String(x.svc).split(' + ')[0];by[k]=(by[k]||0)+1});
+return h('div',{class:'col'},h('div',{class:'row'},h('button',{class:'btn','aria-label':'Mês anterior',onclick:moveMes(-1)},'◀'),h('b',{style:'flex:1;text-align:center;text-transform:capitalize'},mes.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})),h('button',{class:'btn','aria-label':'Próximo mês',onclick:moveMes(1)},'▶')),
+h('div',{class:'row',style:'flex-wrap:nowrap'},stat(resumo.length,'Atendimentos'),stat(conf.length,'Confirmados'),stat(pend,'Pendentes')),
+h('div',{class:'card'},h('span',{class:'mut'},'Faturamento estimado (confirmados)'),h('b',{style:'font-size:28px;color:var(--acc)'},'R$ '+rev.toFixed(2).replace('.',','))),
+h('div',{class:'card'},h('b',{},'Por serviço'),Object.keys(by).length?Object.entries(by).map(([k,v])=>h('div',{class:'row mut'},h('span',{style:'flex:1'},k),h('b',{},String(v)))):h('div',{class:'mut'},'Nenhum atendimento neste mês.')),
+h('div',{class:'mut'},'Estimativa feita com os preços cadastrados hoje. Pacotes contam inteiros no mês da 1ª visita.'))}
 function render(){const T=[['hoje','Hoje'],['amanha','Amanhã'],['prox','Próximos'],['mais','Mais']],t=dk(new Date()),am=new Date();am.setDate(am.getDate()+1);const t2=dk(am);
 let body;
 if(tab==='hoje'){const l=peds.filter(p=>p.date===t);body=listView(l,'Nenhum atendimento hoje.',fdd(t)+' · '+l.length+(l.length===1?' atendimento':' atendimentos'))}
 else if(tab==='amanha'){const l=peds.filter(p=>p.date===t2);body=listView(l,'Nenhum atendimento amanhã.',fdd(t2)+' · '+l.length+(l.length===1?' atendimento':' atendimentos')+'. Toque em "Lembrar no WhatsApp" para avisar cada cliente.')}
 else if(tab==='prox')body=listView(peds.filter(p=>p.date>t2),'Nenhum pedido para os próximos dias.','Pedidos pendentes têm o botão Liberar horário depois de 12 horas.');
-else{const U=[['svc','Serviços'],['hrs','Horários'],['ag','Agenda'],['sobre','Sobre']];body=h('div',{class:'col'},h('div',{class:'row'},U.map(([k,n])=>h('button',{class:'btn'+(sub===k?' pri':''),style:'flex:1 1 40%',onclick:()=>{sub=k;msg='';render()}},n))),sub==='svc'?svcView():sub==='hrs'?hrsView():sub==='sobre'?sobreView():agView())}
+else{const U=[['svc','Serviços'],['hrs','Horários'],['ag','Agenda'],['sobre','Sobre'],['resumo','Resumo']];body=h('div',{class:'col'},h('div',{class:'row'},U.map(([k,n])=>h('button',{class:'btn'+(sub===k?' pri':''),style:'flex:1 1 40%',onclick:async()=>{sub=k;msg='';if(k==='resumo')await loadMes();render()}},n))),({svc:svcView,hrs:hrsView,sobre:sobreView,resumo:resumoView,ag:agView}[sub])())}
 $.replaceChildren(h('div',{class:'row'},h('div',{style:'flex:1'},title()),out()),
 h('div',{class:'row',style:'gap:6px'},T.map(([k,n])=>h('button',{class:'btn'+(tab===k?' pri':''),style:'flex:1;padding:10px 4px;font-size:14px',onclick:async()=>{tab=k;msg='';if(k!=='mais')await loadPeds();render()}},n))),
 msg?h('div',{class:'mut',role:'status'},msg):null,body)}
